@@ -23,23 +23,23 @@ Quick Start
 
 `python -m pcs_pushover.cli \
   --race "race/tour-de-france/2024/stage-1/live" \
-  --interval 30`
+  --interval 300`
 
 Or with a full URL (e.g., Vuelta):
 
 `python -m pcs_pushover.cli \
   --race "https://www.procyclingstats.com/race/vuelta-a-espana/2025/stage-20/live" \
-  --interval 30`
+  --interval 300`
 
 Auto Mode (discover and track live races)
 
 - Automatically discovers live trackers from the PCS homepage and tracks each race with the same notification rules (start, 100/50/10 km, finish):
 
-`python -m pcs_pushover.cli --auto --interval 30`
+`python -m pcs_pushover.cli --auto --interval 300`
 
-- Optional: adjust discovery frequency (default 120 seconds):
+- Optional: adjust discovery frequency (default 1800 seconds, minimum 300):
 
-`python -m pcs_pushover.cli --auto --interval 30 --discovery-interval 90`
+`python -m pcs_pushover.cli --auto --interval 300 --discovery-interval 1800`
 
 Deployment (Raspberry Pi self‑hosted runner)
 
@@ -53,7 +53,7 @@ Deployment (Raspberry Pi self‑hosted runner)
 
 - GitHub Actions deploy (self‑hosted runner):
   - Register your Raspberry Pi as a GitHub Actions self‑hosted runner (with Docker installed).
-  - Add repo secrets `PUSHOVER_TOKEN`, `PUSHOVER_USER` (and optional `PCS_ARGS`, e.g. `--auto --interval 30`).
+  - Add repo secrets `PUSHOVER_TOKEN`, `PUSHOVER_USER` (and optional `PCS_ARGS`, e.g. `--auto --interval 300`).
   - On push to `main`/`master`, `.github/workflows/deploy.yml` will build and (re)start the container on the Pi.
 
 

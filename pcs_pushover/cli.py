@@ -40,6 +40,10 @@ print = _rich_print  # type: ignore
 
 STRICT_KM_MARKERS = [100.0, 50.0, 10.0]
 
+# Lower bounds that keep the load on PCS reasonable.
+MIN_INTERVAL = 60
+MIN_DISCOVERY_INTERVAL = 300
+
 
 def _result_url(u: str | None) -> str | None:
     """Convert a live page URL to its result page.
@@ -90,6 +94,19 @@ def format_extra_row(row: Mapping[str, object]) -> str:
     return " ".join(parts)
 
 
+def _is_finished(data: Mapping[str, Any]) -> bool:
+    """Return whether LiveStats data says the race is finished.
+
+    Args:
+        data: Parsed LiveStats JSON.
+
+    Returns:
+        bool: ``True`` when the race has finished.
+    """
+    status = str(data.get("race_status") or "").lower()
+    return data.get("finished") == 1 or status == "finished"
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI argument parser."""
     p = argparse.ArgumentParser(
@@ -102,8 +119,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--interval",
         type=int,
-        default=30,
-        help="Polling interval in seconds (default: 30)",
+        default=300,
+        help="Polling interval in seconds (default: 300, minimum: 60)",
     )
     p.add_argument(
         "--auto",
@@ -113,8 +130,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--discovery-interval",
         type=int,
-        default=120,
-        help="Discovery refresh interval in seconds (default: 120)",
+        default=1800,
+        help="Discovery refresh interval in seconds (default: 1800, minimum: 300)",
     )
     p.add_argument(
         "--pushover-token",
@@ -254,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
 
         # Parse basics we care about
         status_raw = (data.get("race_status") or "").lower()
-        finished = bool(data.get("finished") == 1 or status_raw == "finished")
+        finished = _is_finished(data)
         sec_since_start = int(data.get("sec_since_start") or 0)
 
         # Determine if race started (status or timer)
@@ -392,7 +409,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         # Poll loop
-        interval = max(5, int(args.interval))
+        interval = max(MIN_INTERVAL, int(args.interval))
         fail_count = 0
         last_server_alert = 0.0
         try:
@@ -443,6 +460,9 @@ def main(argv: list[str] | None = None) -> int:
                         last_server_alert = now_ts
                     continue
                 handle(data, state, race_key, race_title)
+                if _is_finished(data):
+                    print(f"[bold]Finished:[/bold] {race_title} ({race_key})")
+                    return 0
         except KeyboardInterrupt:
             print("\nBye")
             return 0
@@ -450,9 +470,10 @@ def main(argv: list[str] | None = None) -> int:
     # Auto mode: discover and track multiple races
     state = StateStore()
     trackers: dict[str, dict[str, Any]] = {}
+    seen_paths: set[str] = set()
     last_discovery = 0.0
-    interval = max(5, int(args.interval))
-    discovery_interval = max(30, int(args.discovery_interval))
+    interval = max(MIN_INTERVAL, int(args.interval))
+    discovery_interval = max(MIN_DISCOVERY_INTERVAL, int(args.discovery_interval))
 
     try:
         while True:
@@ -460,8 +481,10 @@ def main(argv: list[str] | None = None) -> int:
             if now - last_discovery >= discovery_interval:
                 last_discovery = now
                 paths = discover_live_race_paths()
-                # Add new trackers
+                # Add new trackers; each path is only examined once
                 for path in paths:
+                    if path in seen_paths:
+                        continue
                     url = (
                         path
                         if path.startswith("http")
@@ -480,7 +503,11 @@ def main(argv: list[str] | None = None) -> int:
                         if base:
                             uci_tour, category = classify_race(base)
                         if not is_men_uwt_or_wc(uci_tour, category):
+                            if uci_tour and category:
+                                # Definite answer: never re-check this race
+                                seen_paths.add(path)
                             continue
+                    seen_paths.add(path)
                     race_html = tmp_client.last_html or ""
                     race_id = LiveStatsClient.extract_id(race_html) or url
                     race_key = str(race_id)
@@ -550,6 +577,10 @@ def main(argv: list[str] | None = None) -> int:
                 # Bind for handle's link_url usage
                 client = client_i
                 handle(data, state, race_key, race_title)
+                if _is_finished(data):
+                    # Nothing more to notify; stop polling this race
+                    del trackers[race_key]
+                    print(f"[bold]Finished:[/bold] {race_title} ({race_key})")
 
             if args.once:
                 return 0

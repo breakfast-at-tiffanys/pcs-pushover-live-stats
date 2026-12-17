@@ -4,7 +4,7 @@ FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    PCS_ARGS="--auto --interval 30 --only-men-uwt-wc"
+    PCS_ARGS="--auto --only-men-uwt-wc"
 
 WORKDIR /app
 

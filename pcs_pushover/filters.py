@@ -9,11 +9,12 @@ Provides utilities to:
 from __future__ import annotations
 
 import re
+import time
 from typing import Protocol, cast
 
 from bs4 import BeautifulSoup
 
-from .pcs_http import fetch_pcs_html
+from .pcs_http import fetch_pcs_html, pcs_blocked_until
 
 try:  # Optional import: only needed when classification is used
     from procyclingstats import Race as _PCS_Race  # type: ignore
@@ -77,6 +78,10 @@ def classify_race(base_path: str) -> tuple[str | None, str | None]:
     """
     tour: str | None = None
     cat: str | None = None
+
+    if time.time() < pcs_blocked_until():
+        # PCS refused us recently; don't contact it via any client.
+        return None, None
 
     if _PCS_Race is not None:
         race: _RaceLike | None = None
